@@ -1,5 +1,31 @@
 const pptxgen = require("pptxgenjs");
+const fs = require("fs");
+const path = require("path");
 const { PEOPLE, ORGS } = require("./people.js");
+
+/* 头像：报告中为占位图的 6 位保留我方样式的缩写圆，其余 19 位使用真实照片 */
+const PHOTO_DIR = path.join(__dirname, "photo");
+const hasPhoto = (k) => fs.existsSync(path.join(PHOTO_DIR, `${k}.png`));
+const photoPath = (k) => path.join(PHOTO_DIR, `${k}.png`);
+
+/** 头像：有照片则圆形裁切并加一圈彩环，无照片则用缩写圆 */
+function avatar(s, key, init, cx, cy, d, accent, textColor) {
+  s.addShape(pres.ShapeType.ellipse, {
+    x: cx - d / 2 - 0.03, y: cy - d / 2 - 0.03, w: d + 0.06, h: d + 0.06,
+    fill: { color: accent }, line: { color: accent },
+  });
+  if (hasPhoto(key)) {
+    s.addImage({ path: photoPath(key), x: cx - d / 2, y: cy - d / 2, w: d, h: d, rounding: true });
+  } else {
+    s.addShape(pres.ShapeType.ellipse, {
+      x: cx - d / 2, y: cy - d / 2, w: d, h: d, fill: { color: accent }, line: { color: accent },
+    });
+    s.addText(init, {
+      x: cx - d / 2, y: cy - d / 2, w: d, h: d, fontFace: F, fontSize: d > 0.9 ? 26 : d > 0.7 ? 16 : 11,
+      bold: true, color: textColor, align: "center", valign: "middle", margin: 0,
+    });
+  }
+}
 
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5
@@ -350,6 +376,43 @@ function rosterSlide(part, rows) {
   });
   return s;
 }
+/* 头像一览图 —— 现场认人用 */
+{
+  const s = pres.addSlide();
+  titleBar(s, "头像一览：25 人，按重要程度排序", "现场认人　·　浅蓝底 = 本封邮件收件人");
+  const byKey = Object.fromEntries(PEOPLE.map((p) => [p.key, p]));
+  const order = [
+    "vichie", "tinari", "lee", "douglass", "salmon",
+    "shah", "terrypaul", "dimitrievich", "kulka", "chard",
+    "crump", "borys", "robson", "williams", "bonazza",
+    "cd", "macdonnell", "marchand", "hart", "degier",
+    "desouza", "woodworth", "pierce", "stewart", "parsons",
+  ];
+  const COLS = 5, cellW = CW / COLS, cellH = 1.06, top = 1.42;
+  order.forEach((k, i) => {
+    const p = byKey[k];
+    const cx = M + (i % COLS) * cellW + cellW / 2;
+    const cy = top + Math.floor(i / COLS) * cellH;
+    if (p.group === "邮件人员") {
+      s.addShape(pres.ShapeType.roundRect, {
+        x: M + (i % COLS) * cellW + 0.04, y: cy, w: cellW - 0.08, h: cellH - 0.04,
+        rectRadius: 0.05, fill: { color: "E8F1F7" }, line: { color: "E8F1F7" },
+      });
+    }
+    const accent = p.stars >= 4 ? RED : p.stars === 3 ? AMBER : TEAL;
+    avatar(s, p.key, p.init, cx, cy + 0.36, 0.6, accent, accent === AMBER ? NAVY : WHITE);
+    s.addText(p.name, {
+      x: M + (i % COLS) * cellW + 0.06, y: cy + 0.68, w: cellW - 0.12, h: 0.2,
+      fontFace: F, fontSize: 8, bold: true, color: NAVY, align: "center", margin: 0, valign: "middle",
+    });
+    s.addText(stars(p.stars), {
+      x: M + (i % COLS) * cellW + 0.06, y: cy + 0.86, w: cellW - 0.12, h: 0.16,
+      fontFace: F, fontSize: 7, color: accent, align: "center", margin: 0, valign: "middle",
+    });
+  });
+  foot(s, "头像取自 EverWind 官网团队页与相关机构官网（经《人员与出资方背景调查报告》收录）；无公开照片者以姓名缩写占位。★★★★★ 最终决策人 · ★★★★ 关键决策节点 · ★★★ 重要影响者 · ★★ 相关方 · ★ 边缘角色。");
+}
+
 rosterSlide("一 · 高影响力", [
   ["Trent Vichie", "CEO & Founder", 5, "最终决策人；前 Cologix 数据中心董事", false],
   ["Matthew Tinari", "CFO & CSO", 4, "资金闸门；法定责任人", false],
@@ -390,14 +453,7 @@ function personSlide(p) {
   /* left dark card */
   const LX = M, LW = 3.5, LY = 1.4, LH = 5.15;
   card(s, LX, LY, LW, LH, isEmail ? NAVY2 : NAVY);
-  s.addShape(pres.ShapeType.ellipse, {
-    x: LX + LW / 2 - 0.55, y: LY + 0.24, w: 1.1, h: 1.1,
-    fill: { color: accent }, line: { color: accent },
-  });
-  s.addText(p.init, {
-    x: LX + LW / 2 - 0.55, y: LY + 0.24, w: 1.1, h: 1.1, fontFace: F, fontSize: 26, bold: true,
-    color: accent === AMBER ? NAVY : WHITE, align: "center", valign: "middle", margin: 0,
-  });
+  avatar(s, p.key, p.init, LX + LW / 2, LY + 0.79, 1.1, accent, accent === AMBER ? NAVY : WHITE);
   s.addText(p.name, {
     x: LX + 0.16, y: LY + 1.44, w: LW - 0.32, h: 0.34, fontFace: F, fontSize: 15, bold: true,
     color: WHITE, align: "center", margin: 0, valign: "middle",
